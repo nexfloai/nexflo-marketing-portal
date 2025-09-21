@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Client Report Portal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#1E40AF',
+                        accent: '#F59E0B'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-50 min-h-screen">
+    <div id="app">
+        <!-- Login Modal -->
+        <div v-if="!isAuthenticated" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div class="bg-white rounded-lg shadow-2xl w-full max-w-md mx-4">
+                <div class="p-8">
+                    <div class="text-center mb-8">
+                        <i class="fas fa-shield-alt text-4xl text-primary mb-4"></i>
+                        <h2 class="text-2xl font-bold text-gray-800">Client Portal Access</h2>
+                        <p class="text-gray-600 mt-2">Enter your credentials to access marketing reports</p>
+                    </div>
+
+                    <form @submit.prevent="login" class="space-y-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Username</label>
+                            <input v-model="loginForm.username" type="text" required
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-all">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Password</label>
+                            <input v-model="loginForm.password" type="password" required
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent transition-all">
+                        </div>
+
+                        <button type="submit" :disabled="loading"
+                                class="w-full bg-primary text-white py-3 rounded-lg font-medium hover:bg-secondary transition-colors disabled:opacity-50">
+                            <i v-if="loading" class="fas fa-spinner fa-spin mr-2"></i>
+                            <span v-if="loading">Authenticating...</span>
+                            <span v-else>Sign In</span>
+                        </button>
+                    </form>
+
+                    <div v-if="error" class="mt-4 p-3 bg-red-100 border border-red-300 rounded-lg text-red-700 text-sm">
+                        <i class="fas fa-exclamation-circle mr-2"></i><span v-text="error"></span>
+                    </div>
+
+                    <div class="mt-6 p-4 bg-blue-50 rounded-lg">
+                        <p class="text-sm text-blue-800 font-medium">Demo Credentials:</p>
+                        <p class="text-sm text-blue-600">Username: demo_client</p>
+                        <p class="text-sm text-blue-600">Password: password</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Dashboard -->
+        <div v-if="isAuthenticated" class="min-h-screen">
+            <!-- Header -->
+            <header class="bg-white shadow-sm border-b">
+                <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                    <div class="flex justify-between items-center h-16">
+                        <div class="flex items-center">
+                            <i class="fas fa-chart-line text-2xl text-primary mr-3"></i>
+                            <h1 class="text-xl font-bold text-gray-800">Marketing Reports Portal</h1>
+                        </div>
+
+                        <div class="flex items-center space-x-4">
+                            <div class="text-sm text-gray-600">
+                                Welcome, <span v-text="userProfile.username"></span>
+                            </div>
+                            <button @click="logout"
+                                    class="text-gray-500 hover:text-gray-700 transition-colors">
+                                <i class="fas fa-sign-out-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <!-- Main Content -->
+            <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex items-center">
+                            <div class="p-3 rounded-full bg-blue-100">
+                                <i class="fas fa-file-alt text-blue-600"></i>
+                            </div>
+                            <div class="ml-4">
+                                <p class="text-sm font-medium text-gray-600">Total Reports</p>
+                                <p class="text-2xl font-bold text-gray-900" v-text="reports.length"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex items-center">
+                            <div class="p-3 rounded-full bg-green-100">
+                                <i class="fas fa-calendar text-green-600"></i>
+                            </div>
+                            <div class="ml-4">
+                                <p class="text-sm font-medium text-gray-600">Last Updated</p>
+                                <p class="text-2xl font-bold text-gray-900" v-text="lastUpdateFormatted"></p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-lg shadow p-6">
+                        <div class="flex items-center">
+                            <div class="p-3 rounded-full bg-purple-100">
+                                <i class="fas fa-tags text-purple-600"></i>
+                            </div>
+                            <div class="ml-4">
+                                <p class="text-sm font-medium text-gray-600">Categories</p>
+                                <p class="text-2xl font-bold text-gray-900" v-text="uniqueCategories.length"></p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filters -->
+                <div class="bg-white rounded-lg shadow p-6 mb-6">
+                    <div class="flex flex-col sm:flex-row gap-4">
+                        <div class="flex-1">
+                            <input v-model="searchQuery"
+                                   placeholder="Search reports..."
+                                   class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
+                        </div>
+                        <select v-model="selectedCategory"
+                                class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent">
+                            <option value="">All Categories</option>
+                            <option v-for="category in uniqueCategories" :key="category" :value="category">
+                                {{ category }}
+                            </option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Reports Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div v-for="report in filteredReports" :key="report.filename"
+                         class="bg-white rounded-lg shadow-md hover:shadow-lg transition-shadow cursor-pointer"
+                         @click="viewReport(report)">
+                        <div class="p-6">
+                            <div class="flex items-start justify-between mb-4">
+                                <div class="flex-1">
+                                    <h3 class="text-lg font-semibold text-gray-900 mb-2" v-text="report.title"></h3>
+                                    <span class="inline-block px-2 py-1 text-xs font-medium rounded-full"
+                                          :class="getCategoryColor(report.category)" v-text="report.category">
+                                    </span>
+                                </div>
+                                <i class="fas fa-download text-gray-400 hover:text-primary transition-colors"></i>
+                            </div>
+
+                            <div class="text-sm text-gray-600 space-y-1">
+                                <div class="flex items-center">
+                                    <i class="fas fa-calendar-alt mr-2"></i>
+                                    <span v-text="formatDate(report.last_modified)"></span>
+                                </div>
+                                <div class="flex items-center">
+                                    <i class="fas fa-file-alt mr-2"></i>
+                                    <span v-text="report.size_kb"></span> KB
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Empty State -->
+                <div v-if="filteredReports.length === 0" class="text-center py-12">
+                    <i class="fas fa-search text-4xl text-gray-300 mb-4"></i>
+                    <p class="text-gray-500">No reports found matching your criteria</p>
+                </div>
+            </main>
+        </div>
+
+        <!-- Report Modal -->
+        <div v-if="selectedReport" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div class="bg-white rounded-lg shadow-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden">
+                <div class="p-6 border-b flex justify-between items-center">
+                    <h2 class="text-xl font-bold text-gray-900" v-text="selectedReport.title"></h2>
+                    <button @click="closeModal" class="text-gray-400 hover:text-gray-600">
+                        <i class="fas fa-times text-xl"></i>
+                    </button>
+                </div>
+
+                <div class="p-6 overflow-y-auto max-h-[70vh]">
+                    <div v-if="reportContent" class="prose max-w-none" v-html="renderMarkdown(reportContent)"></div>
+                    <div v-else class="flex justify-center py-8">
+                        <i class="fas fa-spinner fa-spin text-2xl text-primary"></i>
+                    </div>
+                </div>
+
+                <div class="p-6 border-t bg-gray-50 flex justify-end space-x-3">
+                    <button @click="downloadReport"
+                            class="px-4 py-2 bg-primary text-white rounded-lg hover:bg-secondary transition-colors">
+                        <i class="fas fa-download mr-2"></i>Download
+                    </button>
+                    <button @click="closeModal"
+                            class="px-4 py-2 bg-gray-300 text-gray-700 rounded-lg hover:bg-gray-400 transition-colors">
+                        Close
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    isAuthenticated: false,
+                    loading: false,
+                    error: '',
+                    token: '',
+                    loginForm: {
+                        username: '',
+                        password: ''
+                    },
+                    userProfile: {},
+                    reports: [],
+                    selectedReport: null,
+                    reportContent: '',
+                    searchQuery: '',
+                    selectedCategory: ''
+                };
+            },
+
+            computed: {
+                filteredReports() {
+                    return this.reports.filter(report => {
+                        const matchesSearch = report.title.toLowerCase().includes(this.searchQuery.toLowerCase()) ||
+                                            report.filename.toLowerCase().includes(this.searchQuery.toLowerCase());
+                        const matchesCategory = !this.selectedCategory || report.category === this.selectedCategory;
+                        return matchesSearch && matchesCategory;
+                    });
+                },
+
+                uniqueCategories() {
+                    return [...new Set(this.reports.map(r => r.category))].sort();
+                },
+
+                lastUpdateFormatted() {
+                    if (this.reports.length === 0) return 'N/A';
+                    const latest = this.reports.reduce((a, b) =>
+                        new Date(a.last_modified) > new Date(b.last_modified) ? a : b
+                    );
+                    return this.formatDate(latest.last_modified);
+                }
+            },
+
+            mounted() {
+                this.checkAuth();
+            },
+
+            methods: {
+                async checkAuth() {
+                    const token = localStorage.getItem('token');
+                    if (token) {
+                        this.token = token;
+                        try {
+                            await this.loadUserProfile();
+                            await this.loadReports();
+                            this.isAuthenticated = true;
+                        } catch (error) {
+                            localStorage.removeItem('token');
+                        }
+                    }
+                },
+
+                async login() {
+                    this.loading = true;
+                    this.error = '';
+
+                    try {
+                        const response = await fetch('/api/login', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify(this.loginForm)
+                        });
+
+                        if (response.ok) {
+                            const data = await response.json();
+                            this.token = data.access_token;
+                            localStorage.setItem('token', this.token);
+                            await this.loadUserProfile();
+                            await this.loadReports();
+                            this.isAuthenticated = true;
+                        } else {
+                            this.error = 'Invalid credentials';
+                        }
+                    } catch (error) {
+                        this.error = 'Connection error';
+                    } finally {
+                        this.loading = false;
+                    }
+                },
+
+                async loadUserProfile() {
+                    const response = await fetch('/api/user/profile', {
+                        headers: {
+                            'Authorization': `Bearer ${this.token}`
+                        }
+                    });
+
+                    if (response.ok) {
+                        this.userProfile = await response.json();
+                    } else {
+                        throw new Error('Failed to load profile');
+                    }
+                },
+
+                async loadReports() {
+                    const response = await fetch('/api/reports', {
+                        headers: {
+                            'Authorization': `Bearer ${this.token}`
+                        }
+                    });
+
+                    if (response.ok) {
+                        this.reports = await response.json();
+                    } else {
+                        throw new Error('Failed to load reports');
+                    }
+                },
+
+                async viewReport(report) {
+                    this.selectedReport = report;
+                    this.reportContent = '';
+
+                    try {
+                        const response = await fetch(`/api/reports/${report.filename}`, {
+                            headers: {
+                                'Authorization': `Bearer ${this.token}`
+                            }
+                        });
+
+                        if (response.ok) {
+                            const data = await response.json();
+                            this.reportContent = data.content;
+                        }
+                    } catch (error) {
+                        console.error('Error loading report:', error);
+                    }
+                },
+
+                closeModal() {
+                    this.selectedReport = null;
+                    this.reportContent = '';
+                },
+
+                downloadReport() {
+                    if (this.selectedReport && this.reportContent) {
+                        const blob = new Blob([this.reportContent], { type: 'text/markdown' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = this.selectedReport.filename;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                    }
+                },
+
+                logout() {
+                    localStorage.removeItem('token');
+                    this.isAuthenticated = false;
+                    this.token = '';
+                    this.userProfile = {};
+                    this.reports = [];
+                },
+
+                formatDate(dateString) {
+                    return new Date(dateString).toLocaleDateString('en-US', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric'
+                    });
+                },
+
+                getCategoryColor(category) {
+                    const colors = {
+                        'Strategy': 'bg-blue-100 text-blue-800',
+                        'Phase 1 Implementation': 'bg-green-100 text-green-800',
+                        'Phase 2 Implementation': 'bg-purple-100 text-purple-800',
+                        'SEO': 'bg-yellow-100 text-yellow-800',
+                        'PPC': 'bg-red-100 text-red-800',
+                        'Content Marketing': 'bg-indigo-100 text-indigo-800',
+                        'Social Media': 'bg-pink-100 text-pink-800'
+                    };
+                    return colors[category] || 'bg-gray-100 text-gray-800';
+                },
+
+                renderMarkdown(content) {
+                    // Simple markdown rendering (for production, use a proper markdown library)
+                    return content
+                        .replace(/^# (.*$)/gm, '<h1 class="text-3xl font-bold mb-4">$1</h1>')
+                        .replace(/^## (.*$)/gm, '<h2 class="text-2xl font-bold mb-3">$1</h2>')
+                        .replace(/^### (.*$)/gm, '<h3 class="text-xl font-bold mb-2">$1</h3>')
+                        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                        .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                        .replace(/\n\n/g, '</p><p class="mb-4">')
+                        .replace(/\n/g, '<br>')
+                        .replace(/^(.)/gm, '<p class="mb-4">$1');
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
